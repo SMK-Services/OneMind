@@ -27,3 +27,4 @@ rpi-tsn/test_opcua_client
 rpi-tsn/htsn_opcua_cli
 rpi-tsn/htsn_pubsub_test
 htsn_config_export.json
+esp32-agent/build-esp32-02/
