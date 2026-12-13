@@ -20,7 +20,7 @@ static const char *TAG = "sonar";
 #define HTSN_SONAR_TRIG_GPIO GPIO_NUM_13
 #endif
 #ifndef HTSN_SONAR_ECHO_GPIO
-#define HTSN_SONAR_ECHO_GPIO GPIO_NUM_12
+#define HTSN_SONAR_ECHO_GPIO GPIO_NUM_14
 #endif
 #ifndef HTSN_SONAR_SERVO_GPIO
 #define HTSN_SONAR_SERVO_GPIO GPIO_NUM_18
@@ -125,9 +125,19 @@ static void sonar_task(void *arg) {
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(500));   /* let the servo settle after init */
 
-    ESP_LOGI(TAG, "servo self-test: sweeping 0..180..0");
-    for (int a = 0; a <= 180; a += 15) { servo_set_angle(a); vTaskDelay(pdMS_TO_TICKS(120)); }
-    for (int a = 180; a >= 0; a -= 15) { servo_set_angle(a); vTaskDelay(pdMS_TO_TICKS(120)); }
+    ESP_LOGI(TAG, "servo self-test: sweep + range 0..180..0");
+    for (int a = 0; a <= 180; a += 15) {
+        servo_set_angle(a);
+        vTaskDelay(pdMS_TO_TICKS(150));
+        int cm = sonar_read_cm();
+        ESP_LOGI(TAG, "selftest %3d deg -> %d cm", a, cm);
+    }
+    for (int a = 180; a >= 0; a -= 15) {
+        servo_set_angle(a);
+        vTaskDelay(pdMS_TO_TICKS(150));
+        int cm = sonar_read_cm();
+        ESP_LOGI(TAG, "selftest %3d deg -> %d cm", a, cm);
+    }
     servo_set_angle(90);
     vTaskDelay(pdMS_TO_TICKS(300));
     ESP_LOGI(TAG, "servo self-test done (parked at 90)");

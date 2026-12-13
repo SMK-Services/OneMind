@@ -13,7 +13,7 @@
  * can draw a sonar/radar map.
  *
  * Pins (esp32-02 board):
- *   TRIG = GPIO13, ECHO = GPIO12 (HC-SR04)
+ *   TRIG = GPIO13, ECHO = GPIO14 (HC-SR04, ECHO via 1k/2k divider to 3.3V)
  *   SERVO = GPIO16 (SG90 signal, 50 Hz PWM, 0.5-2.5 ms = 0-180 deg)
  */
 
