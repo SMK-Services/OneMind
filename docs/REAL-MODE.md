@@ -5,7 +5,7 @@ relay clicking". The Pi is already the complete CNC: broker, C core, web GUI,
 edge AI, local LLM, backups, auto-update.
 
 Credentials (MQTT pass, WiFi PSK, GUI login):
-`/home/dominik/Documents/htsn-site-credentials.txt` — never paste them here.
+a credentials file kept **outside the repo** — never paste them here.
 
 ---
 
