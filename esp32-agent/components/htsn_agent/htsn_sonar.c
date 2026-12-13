@@ -125,7 +125,13 @@ static void sonar_task(void *arg) {
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(500));   /* let the servo settle after init */
 
-    ESP_LOGI(TAG, "servo self-test: sweep + range 0..180..0");
+    ESP_LOGI(TAG, "servo self-test: hold 0/90/180/90/0 then sweep+range");
+    { static const int holds[] = {0, 90, 180, 90, 0};
+      for (int i = 0; i < 5; i++) {
+          servo_set_angle(holds[i]);
+          ESP_LOGI(TAG, "servo hold %d deg", holds[i]);
+          vTaskDelay(pdMS_TO_TICKS(800));
+      } }
     for (int a = 0; a <= 180; a += 15) {
         servo_set_angle(a);
         vTaskDelay(pdMS_TO_TICKS(150));
