@@ -11,6 +11,9 @@
  * Build: part of the main CMake (target: htsn-policy)
  * Run:   htsn-policy [poll_s]  (default 5s)
  */
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE 1
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +24,7 @@
 #include <mosquitto.h>
 
 #include "common/common.h"
+#include "common/str_util.h"
 #include "db/db.h"
 #include "db/db_qos.h"
 #include "db/db_devices.h"
@@ -162,7 +166,8 @@ static void check_r3(const char *device_id, int latency_ms) {
 }
 
 /* MQTT message callback: watch for AI detections + PIR events */
-static void on_message(void *userdata, const struct mosquitto_message *msg) {
+static void on_message(struct mosquitto *mosq, void *userdata, const struct mosquitto_message *msg) {
+    (void)mosq;
     (void)userdata;
     if (!msg->payload || msg->payloadlen == 0) return;
 
@@ -201,12 +206,13 @@ static void on_message(void *userdata, const struct mosquitto_message *msg) {
     }
 }
 
-static void on_connect(void *userdata, int rc) {
+static void on_connect(struct mosquitto *mosq, void *userdata, int rc) {
+    (void)mosq;
     (void)userdata;
     if (rc == 0) {
         log_msg("MQTT connected, subscribing...");
-        mosquitto_subscribe(g_mqtt, -1, "tsn/sensors/event/#", 0);
-        mosquitto_subscribe(g_mqtt, -1, "tsn/metrics/#/latency", 0);
+        mosquitto_subscribe(g_mqtt, NULL, "tsn/sensors/event/#", 0);
+        mosquitto_subscribe(g_mqtt, NULL, "tsn/metrics/#/latency", 0);
     }
 }
 

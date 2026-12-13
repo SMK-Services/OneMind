@@ -10,12 +10,16 @@
  * Build: part of the main CMake (target: htsn-llm-bridge)
  * Run:   htsn-llm-bridge [port]  (default 8081)
  */
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE 1
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <signal.h>
 #include <pthread.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -23,6 +27,7 @@
 #include <mosquitto.h>
 
 #include "common/common.h"
+#include "common/str_util.h"
 #include "db/db.h"
 #include "db/db_qos.h"
 #include "db/db_devices.h"
