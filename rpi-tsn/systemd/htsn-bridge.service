@@ -8,11 +8,11 @@ Requires=htsn-cnc.service
 Type=simple
 User=wtsn
 Group=wtsn
-WorkingDirectory=/home/wtsn/wtsn-configurator/rpi-tsn
-Environment=HOME=/home/wtsn
+WorkingDirectory=/home/htsn/wtsn-configurator/rpi-tsn
+Environment=HOME=/home/htsn
 Environment=HTSN_OPCUA_URL=opc.tcp://127.0.0.1:4840
 Environment=HTSN_TSN_TELEM_PORT=4001
-ExecStart=/home/wtsn/wtsn-configurator/rpi-tsn/tsn_opcua_bridge
+ExecStart=/home/htsn/wtsn-configurator/rpi-tsn/tsn_opcua_bridge
 Restart=on-failure
 RestartSec=3
 

@@ -16,7 +16,7 @@ import sqlite3
 import subprocess
 import time
 
-DB = os.environ.get("HTSN_DB", "/home/wtsn/wtsn-configurator/build/htsn_gui.db")
+DB = os.environ.get("HTSN_DB", "/home/htsn/wtsn-configurator/build/htsn_gui.db")
 NS = "tsnsw"
 BR = "sw0"
 POLL = 3.0

@@ -76,7 +76,7 @@ fi
 echo "==> Migrating DB schema (sync_configs 802.1AS-Rev)..."
 sshpass -p "$RPI_PASS" ssh $SSH_OPTS "${RPI_USER}@${RPI_IP}" "python3 - <<'PYEOF'
 import sqlite3
-db = '/home/wtsn/wtsn-configurator/build/htsn_gui.db'
+db = '/home/htsn/wtsn-configurator/build/htsn_gui.db'
 c = sqlite3.connect(db)
 cols = [r[1] for r in c.execute('PRAGMA table_info(sync_configs)')]
 if cols and 'delay_mechanism' not in cols:

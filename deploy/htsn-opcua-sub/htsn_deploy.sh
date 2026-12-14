@@ -10,8 +10,8 @@
 set -uo pipefail
 
 STAGE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CLI=/home/wtsn/wtsn-configurator/rpi-tsn/htsn_opcua_cli
-DEST=/home/wtsn/htsn-opcua-sub
+CLI=/home/htsn/wtsn-configurator/rpi-tsn/htsn_opcua_cli
+DEST=/home/htsn/htsn-opcua-sub
 TSN=/etc/htsn/tsn_cfg.json
 SUDO="$( [ "$(id -u)" = 0 ] && echo "" || echo sudo )"
 

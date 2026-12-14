@@ -47,7 +47,7 @@ import time
 IFACE = "eth0"
 MC_GROUP = "224.0.1.129"
 PTP_PORT = 319
-DB = "/home/wtsn/wtsn-configurator/build/htsn_gui.db"
+DB = "/home/htsn/wtsn-configurator/build/htsn_gui.db"
 
 MSG_SYNC = 0x0
 MSG_DELAY_REQ = 0x1

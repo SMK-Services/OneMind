@@ -6,7 +6,7 @@
     "x": 300,
     "y": 40,
     "wires": [],
-    "db": "/home/wtsn/wtsn-configurator/build/htsn_gui.db",
+    "db": "/home/htsn/wtsn-configurator/build/htsn_gui.db",
     "mode": "RW"
   },
   {
@@ -415,7 +415,7 @@
     "type": "function",
     "z": "FLOWTAB",
     "name": "build snapshot cmd",
-    "func": "msg.topic='snapshot-'+new Date().toTimeString().substring(0,8).replace(/:/g,'');msg.command='python3 /home/wtsn/htsn-nodered/snapshot.py';return msg;",
+    "func": "msg.topic='snapshot-'+new Date().toTimeString().substring(0,8).replace(/:/g,'');msg.command='python3 /home/htsn/htsn-nodered/snapshot.py';return msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -434,7 +434,7 @@
     "type": "exec",
     "z": "FLOWTAB",
     "name": "dump tables",
-    "command": "python3 /home/wtsn/htsn-nodered/snapshot.py",
+    "command": "python3 /home/htsn/htsn-nodered/snapshot.py",
     "addpay": true,
     "append": "",
     "useSpawn": false,

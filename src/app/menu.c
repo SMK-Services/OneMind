@@ -1556,7 +1556,7 @@ static void menu_overview(htsn_app *app) {
             menu_pause();
         } else if (ch == 4) {
             const char *script = getenv("HTSN_WIRESHARK_SCRIPT");
-            if (!script || !script[0]) script = "/home/wtsn/vnc-wireshark/launch-wireshark.sh";
+            if (!script || !script[0]) script = "/home/htsn/vnc-wireshark/launch-wireshark.sh";
             if (access(script, X_OK) == 0) system(script);
             else printf("  Launch script not found: %s\n", script);
             printf("  VNC: http://<rpi-ip>:6080/vnc.html?autoconnect=true\n");
@@ -2336,7 +2336,7 @@ static void menu_wireshark(void) {
     menu_clear();
     menu_banner("Wireshark", "Launch a fullscreen eth0 capture through the VNC helper.");
     const char *script = getenv("HTSN_WIRESHARK_SCRIPT");
-    if (!script || !script[0]) script = "/home/wtsn/vnc-wireshark/launch-wireshark.sh";
+    if (!script || !script[0]) script = "/home/htsn/vnc-wireshark/launch-wireshark.sh";
     if (access(script, X_OK) == 0) system(script);
     else printf("  Launch script not found: %s\n", script);
     printf("  Open: http://<rpi-ip>:6080/vnc.html?autoconnect=true\n");

@@ -6,8 +6,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
-Environment=HTSN_DB=/home/wtsn/wtsn-configurator/build/htsn_gui.db
-ExecStart=/usr/bin/python3 /home/wtsn/wtsn-configurator/rpi-tsn/htsn_vswitch.py
+Environment=HTSN_DB=/home/htsn/wtsn-configurator/build/htsn_gui.db
+ExecStart=/usr/bin/python3 /home/htsn/wtsn-configurator/rpi-tsn/htsn_vswitch.py
 Restart=on-failure
 RestartSec=3
 

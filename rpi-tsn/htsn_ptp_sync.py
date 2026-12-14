@@ -27,7 +27,7 @@ import sqlite3
 import subprocess
 import time
 
-DB = os.environ.get("HTSN_DB", "/home/wtsn/wtsn-configurator/build/htsn_gui.db")
+DB = os.environ.get("HTSN_DB", "/home/htsn/wtsn-configurator/build/htsn_gui.db")
 CONF = os.environ.get("HTSN_PTPD_CONF", "/etc/htsn/ptpd.conf")
 SVC = os.environ.get("HTSN_PTP_SVC", "htsn-ptp")
 POLL = 5.0

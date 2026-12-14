@@ -7,10 +7,10 @@ Wants=htsn-cnc.service
 Type=simple
 User=wtsn
 Group=wtsn
-WorkingDirectory=/home/wtsn
-Environment=HOME=/home/wtsn
+WorkingDirectory=/home/htsn
+Environment=HOME=/home/htsn
 Environment=HTSN_OPCUA_URL=opc.tcp://127.0.0.1:4840
-ExecStart=/usr/bin/python3 /home/wtsn/htsn-opcua-sub/htsn_sub_client.py
+ExecStart=/usr/bin/python3 /home/htsn/htsn-opcua-sub/htsn_sub_client.py
 Restart=on-failure
 RestartSec=3
 

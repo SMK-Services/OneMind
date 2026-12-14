@@ -12,7 +12,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 # AF_PACKET raw socket needs CAP_NET_RAW -> run as root (like the capture path).
-ExecStart=/home/wtsn/wtsn-configurator/rpi-tsn/htsn_preempt_emit
+ExecStart=/home/htsn/wtsn-configurator/rpi-tsn/htsn_preempt_emit
 Environment=HTSN_IFACE=eth0
 Environment=HTSN_VLAN=100
 Environment=HTSN_PCP=5
