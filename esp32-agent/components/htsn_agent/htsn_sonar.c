@@ -25,12 +25,11 @@ static const char *TAG = "sonar";
 #ifndef HTSN_SONAR_SERVO_GPIO
 #define HTSN_SONAR_SERVO_GPIO GPIO_NUM_18
 #endif
-/* The wiring doc (htsn_sonar.h) lists the servo on GPIO16, but the driver has
- * always used GPIO18. Both are free on the actor board, so we drive both (two
- * LEDC channels on the same timer) until the real pin is confirmed — the servo
- * responds on whichever one it is actually wired to. */
-#ifndef HTSN_SONAR_SERVO_GPIO2
-#define HTSN_SONAR_SERVO_GPIO2 GPIO_NUM_16
+/* Tilt motor (up/down) on the camera head: second SG90, own LEDC channel on
+ * the same 50 Hz timer. D23 is free on the actor board (and on the sensor
+ * board, where the servo code never runs anyway). */
+#ifndef HTSN_SONAR_TILT_GPIO
+#define HTSN_SONAR_TILT_GPIO GPIO_NUM_23
 #endif
 
 #define SONAR_ECHO_TIMEOUT_US  40000
@@ -53,28 +52,37 @@ static bool g_sweep_ok = false;
 static volatile bool g_trigger = false;
 static volatile bool g_sweeping = false;
 static volatile int  g_cur_angle = -1;
+static volatile int  g_tilt = -1;
 
-/* ---------------- servo (SG90, 50 Hz PWM) ---------------- */
-/* Set pulse width in microseconds: 500 us = 0 deg, 2500 us = 180 deg. */
-static void servo_set_us(uint16_t us) {
-    /* duty = (us / 20000) * 2^14. 20000 us is the 50 Hz period; SERVO_DUTY_MAX
-     * (16384) is the max count for 14-bit resolution. (The old code used the
-     * LEDC_TIMER_14_BIT *enum* value (14) here, giving ~0-1 counts = no pulse,
-     * so the servo never moved.) Drive both servo channels (GPIO18 + GPIO16) so
-     * the pulse reaches the servo regardless of which pin it is wired to. */
+/* ---------------- servos (SG90, 50 Hz PWM, one LEDC channel each) ----------------
+ * Pan  (sides,  left/right)  -> GPIO18 / LEDC_CHANNEL_1
+ * Tilt (up/down)             -> GPIO23 / LEDC_CHANNEL_2
+ * duty = (us / 20000) * 2^14. 20000 us is the 50 Hz period; SERVO_DUTY_MAX
+ * (16384) is the max count for 14-bit resolution. (The old code used the
+ * LEDC_TIMER_14_BIT *enum* value (14) here, giving ~0-1 counts = no pulse, so
+ * the servo never moved.) */
+static void set_us(ledc_channel_t ch, uint16_t us) {
     uint32_t duty = ((uint32_t)us * SERVO_DUTY_MAX) / 20000u;
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, duty);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1);
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_2, duty);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_2);
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, ch, duty);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, ch);
 }
 
-static void servo_set_angle(int deg) {
+static void deg_to_us(int deg, uint16_t *us) {
     if (deg < 0) deg = 0;
     if (deg > 180) deg = 180;
-    uint16_t us = (uint16_t)(SERVO_MIN_US +
-                             (deg * (SERVO_MAX_US - SERVO_MIN_US)) / 180);
-    servo_set_us(us);
+    *us = (uint16_t)(SERVO_MIN_US + (deg * (SERVO_MAX_US - SERVO_MIN_US)) / 180);
+}
+
+static void pan_set_angle(int deg) {
+    uint16_t us;
+    deg_to_us(deg, &us);
+    set_us(LEDC_CHANNEL_1, us);
+}
+
+static void tilt_set_angle(int deg) {
+    uint16_t us;
+    deg_to_us(deg, &us);
+    set_us(LEDC_CHANNEL_2, us);
 }
 
 /* ---------------- HC-SR04 read (blocking echo) ---------------- */
@@ -125,28 +133,38 @@ static void sonar_task(void *arg) {
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(500));   /* let the servo settle after init */
 
-    ESP_LOGI(TAG, "servo self-test: hold 0/90/180/90/0 then sweep+range");
+    ESP_LOGI(TAG, "pan self-test: hold 0/90/180/90/0 then sweep+range");
     { static const int holds[] = {0, 90, 180, 90, 0};
       for (int i = 0; i < 5; i++) {
-          servo_set_angle(holds[i]);
-          ESP_LOGI(TAG, "servo hold %d deg", holds[i]);
+          pan_set_angle(holds[i]);
+          ESP_LOGI(TAG, "pan hold %d deg", holds[i]);
           vTaskDelay(pdMS_TO_TICKS(800));
       } }
     for (int a = 0; a <= 180; a += 15) {
-        servo_set_angle(a);
+        pan_set_angle(a);
         vTaskDelay(pdMS_TO_TICKS(150));
         int cm = sonar_read_cm();
         ESP_LOGI(TAG, "selftest %3d deg -> %d cm", a, cm);
     }
     for (int a = 180; a >= 0; a -= 15) {
-        servo_set_angle(a);
+        pan_set_angle(a);
         vTaskDelay(pdMS_TO_TICKS(150));
         int cm = sonar_read_cm();
         ESP_LOGI(TAG, "selftest %3d deg -> %d cm", a, cm);
     }
-    servo_set_angle(90);
+    pan_set_angle(90);
     vTaskDelay(pdMS_TO_TICKS(300));
-    ESP_LOGI(TAG, "servo self-test done (parked at 90)");
+
+    ESP_LOGI(TAG, "tilt self-test: hold 0/90/180/90");
+    { static const int holds[] = {0, 90, 180, 90};
+      for (int i = 0; i < 4; i++) {
+          tilt_set_angle(holds[i]);
+          ESP_LOGI(TAG, "tilt hold %d deg", holds[i]);
+          vTaskDelay(pdMS_TO_TICKS(800));
+      } }
+    tilt_set_angle(90);
+    vTaskDelay(pdMS_TO_TICKS(300));
+    ESP_LOGI(TAG, "servo self-test done (pan+tilt parked at 90)");
 
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -158,12 +176,12 @@ static void sonar_task(void *arg) {
 
         for (int a = 0; a < SONAR_SWEEP_ANGLES; a++) {
             g_cur_angle = a;
-            servo_set_angle(a);
+            pan_set_angle(a);
             vTaskDelay(pdMS_TO_TICKS(SONAR_STEP_MS));  /* let servo move + echo settle */
             int cm = sonar_read_cm();
             g_sweep[a] = (int16_t)(cm < 0 ? -1 : cm);
         }
-        servo_set_angle(90);           /* return to park position */
+        pan_set_angle(90);             /* return to park position */
         g_sweep_len = SONAR_SWEEP_ANGLES;
         g_sweep_id++;
         g_sweep_ok = true;
@@ -212,7 +230,7 @@ void htsn_sonar_init(const char *device_id, htsn_mqtt *mq) {
     };
     esp_err_t er_ch1 = ledc_channel_config(&ch);
     ledc_channel_config_t ch2 = {
-        .gpio_num = HTSN_SONAR_SERVO_GPIO2,
+        .gpio_num = HTSN_SONAR_TILT_GPIO,
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .channel = LEDC_CHANNEL_2,
         .intr_type = LEDC_INTR_DISABLE,
@@ -221,14 +239,15 @@ void htsn_sonar_init(const char *device_id, htsn_mqtt *mq) {
         .hpoint = 0,
     };
     esp_err_t er_ch2 = ledc_channel_config(&ch2);
-    servo_set_angle(0);
+    pan_set_angle(0);
+    tilt_set_angle(0);
 
     for (int i = 0; i < SONAR_SWEEP_ANGLES; i++) g_sweep[i] = -1;
 
     xTaskCreatePinnedToCore(sonar_task, "htsn_sonar", 4096, NULL, 5, NULL, 1);
-    ESP_LOGI(TAG, "sonar ready v2: TRIG=%d ECHO=%d SERVO=%d/%d ledc t=0x%x c1=0x%x c2=0x%x (SG90)",
+    ESP_LOGI(TAG, "sonar ready v3: TRIG=%d ECHO=%d PAN=%d TILT=%d ledc t=0x%x c1=0x%x c2=0x%x (SG90)",
              HTSN_SONAR_TRIG_GPIO, HTSN_SONAR_ECHO_GPIO,
-             HTSN_SONAR_SERVO_GPIO, HTSN_SONAR_SERVO_GPIO2,
+             HTSN_SONAR_SERVO_GPIO, HTSN_SONAR_TILT_GPIO,
              (unsigned)er_timer, (unsigned)er_ch1, (unsigned)er_ch2);
 }
 
@@ -241,14 +260,29 @@ const int16_t *htsn_sonar_map(int *n) {
 
 void htsn_sonar_motor(int dir, int duty_pct) {
     (void)duty_pct;
-    if (dir == 1) servo_set_angle(0);       /* dummy, kept for API compat */
+    if (dir == 1) pan_set_angle(0);         /* dummy, kept for API compat */
 }
 
 void htsn_sonar_set_angle(int deg) {
+    if (deg < 0) deg = 0;
+    if (deg > 180) deg = 180;
     g_cur_angle = deg;
-    servo_set_angle(deg);
-    ESP_LOGI(TAG, "servo manual -> %d deg (pulse %u us)", deg,
-             (unsigned)(SERVO_MIN_US + (deg * (SERVO_MAX_US - SERVO_MIN_US)) / 180));
+    pan_set_angle(deg);
+    uint16_t us;
+    deg_to_us(deg, &us);
+    ESP_LOGI(TAG, "pan manual -> %d deg (pulse %u us)", deg, (unsigned)us);
+}
+
+void htsn_sonar_set_tilt(int deg) {
+    if (deg < 0) deg = 0;
+    if (deg > 180) deg = 180;
+    g_tilt = deg;
+    tilt_set_angle(deg);
+    uint16_t us;
+    deg_to_us(deg, &us);
+    ESP_LOGI(TAG, "tilt manual -> %d deg (pulse %u us)", deg, (unsigned)us);
 }
 
 int htsn_sonar_active_angle(void) { return g_cur_angle; }
+
+int htsn_sonar_tilt_angle(void) { return g_tilt; }

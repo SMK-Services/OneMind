@@ -14,7 +14,8 @@
  *
  * Pins (esp32-02 board):
  *   TRIG = GPIO13, ECHO = GPIO14 (HC-SR04, ECHO via 1k/2k divider to 3.3V)
- *   SERVO = GPIO16 (SG90 signal, 50 Hz PWM, 0.5-2.5 ms = 0-180 deg)
+ *   PAN  = GPIO18 (SG90 signal, 50 Hz PWM, 1.0-2.0 ms = 0-180 deg, camera sides)
+ *   TILT = GPIO23 (SG90 signal, 50 Hz PWM, 1.0-2.0 ms = 0-180 deg, camera up/down)
  */
 
 /* Init sonar + servo. device_id + mq are used for MQTT publish. */
@@ -30,10 +31,16 @@ const int16_t *htsn_sonar_map(int *n);
 /* Manual servo control helper (0=off, 1=angle sweep). */
 void htsn_sonar_motor(int dir, int duty_pct);
 
-/* Set servo to a fixed angle [0..180]. Used for manual testing. */
+/* Set pan servo (sides) to a fixed angle [0..180]. Used for manual testing. */
 void htsn_sonar_set_angle(int deg);
+
+/* Set tilt servo (up/down) to a fixed angle [0..180]. Used for manual testing. */
+void htsn_sonar_set_tilt(int deg);
 
 /* Current sweep in progress (angle), -1 when idle. */
 int htsn_sonar_active_angle(void);
+
+/* Current tilt angle [0..180], -1 until first set. */
+int htsn_sonar_tilt_angle(void);
 
 #endif

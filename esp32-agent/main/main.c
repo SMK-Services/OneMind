@@ -399,14 +399,19 @@ static void on_command(const char *topic, const char *payload, void *ud) {
         htsn_mqtt_publish(g_mqtt, topic, ack);
         return;
     } else if (strcmp(cmd, "servo") == 0) {
-        /* manual servo test: {"deg":90} -> move SG90 to 90 deg */
-        int deg = 90;
+        /* manual camera-head test: {"deg":90} = pan (sides), {"tilt":30} =
+         * tilt (up/down); both keys may be combined. Neither given -> pan to 90
+         * (old behaviour). */
+        int deg = -1, tilt = -1;
         htsn_json_get_int(payload, "deg", &deg);
-        if (deg < 0) deg = 0;
-        if (deg > 180) deg = 180;
-        htsn_sonar_set_angle(deg);
-        char ack[96];
-        snprintf(ack, sizeof(ack), "{\"id\":\"%s\",\"ok\":true,\"deg\":%d}", g_device_id, deg);
+        htsn_json_get_int(payload, "tilt", &tilt);
+        if (deg < 0 && tilt < 0) deg = 90;
+        if (deg >= 0) htsn_sonar_set_angle(deg);
+        if (tilt >= 0) htsn_sonar_set_tilt(tilt);
+        char ack[128];
+        snprintf(ack, sizeof(ack),
+                 "{\"id\":\"%s\",\"ok\":true,\"deg\":%d,\"tilt\":%d}",
+                 g_device_id, deg, tilt);
         char topic[40];
         snprintf(topic, sizeof(topic), "tsn/ack/%s", g_device_id);
         htsn_mqtt_publish(g_mqtt, topic, ack);
