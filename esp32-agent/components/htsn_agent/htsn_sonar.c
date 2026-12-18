@@ -26,10 +26,10 @@ static const char *TAG = "sonar";
 #define HTSN_SONAR_SERVO_GPIO GPIO_NUM_18
 #endif
 /* Tilt motor (up/down) on the camera head: second SG90, own LEDC channel on
- * the same 50 Hz timer. D23 is free on the actor board (and on the sensor
- * board, where the servo code never runs anyway). */
+ * the same 50 Hz timer. D19 is free on the actor board (buttons are 32/4/34/35
+ * there); the D23 header pin proved unreliable, so the tilt moved to D19. */
 #ifndef HTSN_SONAR_TILT_GPIO
-#define HTSN_SONAR_TILT_GPIO GPIO_NUM_23
+#define HTSN_SONAR_TILT_GPIO GPIO_NUM_19
 #endif
 
 #define SONAR_ECHO_TIMEOUT_US  40000
@@ -65,7 +65,7 @@ static int64_t g_last_auto_test_ms = 0;
 
 /* ---------------- servos (SG90, 50 Hz PWM, one LEDC channel each) ----------------
  * Pan  (sides,  left/right)  -> GPIO18 / LEDC_CHANNEL_1
- * Tilt (up/down)             -> GPIO23 / LEDC_CHANNEL_2
+ * Tilt (up/down)             -> GPIO19 / LEDC_CHANNEL_2
  * duty = (us / 20000) * 2^14. 20000 us is the 50 Hz period; SERVO_DUTY_MAX
  * (16384) is the max count for 14-bit resolution. (The old code used the
  * LEDC_TIMER_14_BIT *enum* value (14) here, giving ~0-1 counts = no pulse, so

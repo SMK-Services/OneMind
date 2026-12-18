@@ -15,7 +15,7 @@
  * Pins (esp32-02 board):
  *   TRIG = GPIO13, ECHO = GPIO14 (HC-SR04, ECHO via 1k/2k divider to 3.3V)
  *   PAN  = GPIO18 (SG90 signal, 50 Hz PWM, 1.0-2.0 ms = 0-180 deg, camera sides)
- *   TILT = GPIO23 (SG90 signal, 50 Hz PWM, 1.0-2.0 ms = 0-180 deg, camera up/down)
+ *   TILT = GPIO19 (SG90 signal, 50 Hz PWM, 1.0-2.0 ms = 0-180 deg, camera up/down)
  */
 
 /* Init sonar + servo. device_id + mq are used for MQTT publish. */
