@@ -30,7 +30,7 @@ static const char *TAG = "mic";
 #define MIC_MAX_MS     1500
 #define MIC_SPEECH_PEAK 800    /* attenuated (-6 dB) int16 peak; speech >> ambient */
 #ifndef STT_URL
-#define STT_URL        "http://192.168.0.183:8080/stt"
+#define STT_URL        "http://192.168.1.248:8080/stt"
 #endif
 
 static bool s_ready = false;
