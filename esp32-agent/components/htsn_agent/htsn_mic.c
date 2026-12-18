@@ -100,19 +100,23 @@ static void mic_task(void *arg)
             static int dbg = 0;
             if (!dbg) { dbg = 1; ESP_LOGI(TAG, "read rc=%d rd=%u", (int)e, (unsigned)rd); }
             if (e != ESP_OK) { ESP_LOGW(TAG, "i2s_read err %d", (int)e); break; }
-            int n = (int)(rd / sizeof(int32_t));
-            if (!logged_raw && n >= 6) {
+            int n32 = (int)(rd / sizeof(int32_t));
+            int frames = n32 / 2;              /* stereo: L,R per frame -> 1 mono sample */
+            if (!logged_raw && n32 >= 6) {
                 logged_raw = 1;
                 ESP_LOGI(TAG, "raw32: %08x %08x %08x %08x %08x %08x",
                          (unsigned)buf[0], (unsigned)buf[1], (unsigned)buf[2],
                          (unsigned)buf[3], (unsigned)buf[4], (unsigned)buf[5]);
             }
-            if (n > total - got) n = total - got;
-            for (int i = 0; i < n; i++) {
-                out[got + i] = (int16_t)(buf[i] >> 17);   /* 24-bit -> 16-bit at -6 dB (curbs clipping) */
+            if (frames > total - got) frames = total - got;
+            for (int i = 0; i < frames; i++) {
+                int32_t l = buf[2 * i], r = buf[2 * i + 1];
+                int32_t al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
+                int32_t smp = (al >= ar) ? l : r;   /* INMP441 outputs on one channel (L/R pin) */
+                out[got + i] = (int16_t)(smp >> 17);  /* 24-bit -> 16-bit at -6 dB */
             }
-            got += n;
-            if (n == 0) break;
+            got += frames;
+            if (frames == 0) break;
         }
         int pk = 0;
         for (int i = 0; i < got; i++) { int v = out[i]; if (v < 0) v = -v; if (v > pk) pk = v; }
@@ -131,7 +135,7 @@ void htsn_mic_init(void)
         .mode = I2S_MODE_MASTER | I2S_MODE_RX,
         .sample_rate = MIC_RATE,
         .bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT,
-        .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT,
+        .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,   /* read both, pick the active channel (L/R wiring agnostic) */
         .communication_format = I2S_COMM_FORMAT_STAND_I2S,
         .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
         .dma_buf_count = 4,
