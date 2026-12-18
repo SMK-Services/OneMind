@@ -25,6 +25,10 @@ void htsn_sonar_init(const char *device_id, htsn_mqtt *mq);
  * Safe to call from any task; debounced internally. */
 void htsn_sonar_trigger(void);
 
+/* Arm the full-range test sweep: steps pan+tilt together through the corners
+ * and parks home (non-blocking; runs on the sonar task). */
+void htsn_sonar_test(void);
+
 /* Latest completed sweep, index = angle (deg) -> range in cm (-1 = none). */
 const int16_t *htsn_sonar_map(int *n);
 

@@ -402,17 +402,25 @@ static void on_command(const char *topic, const char *payload, void *ud) {
     } else if (strcmp(cmd, "servo") == 0) {
         /* manual camera-head test: {"deg":90} = pan (sides), {"tilt":30} =
          * tilt (up/down); both keys may be combined. Neither given -> pan to 90
-         * (old behaviour). */
-        int deg = -1, tilt = -1;
+         * (old behaviour). {"test":1} = full-range corner sweep moving both
+         * motors together (non-blocking; see htsn_sonar_test). */
+        int deg = -1, tilt = -1, test = 0;
         htsn_json_get_int(payload, "deg", &deg);
         htsn_json_get_int(payload, "tilt", &tilt);
-        if (deg < 0 && tilt < 0) deg = 90;
-        if (deg >= 0) htsn_sonar_set_angle(deg);
-        if (tilt >= 0) htsn_sonar_set_tilt(tilt);
+        htsn_json_get_int(payload, "test", &test);
         char ack[128];
-        snprintf(ack, sizeof(ack),
-                 "{\"id\":\"%s\",\"ok\":true,\"deg\":%d,\"tilt\":%d}",
-                 g_device_id, deg, tilt);
+        if (test > 0) {
+            htsn_sonar_test();
+            snprintf(ack, sizeof(ack),
+                     "{\"id\":\"%s\",\"ok\":true,\"test\":1}", g_device_id);
+        } else {
+            if (deg < 0 && tilt < 0) deg = 90;
+            if (deg >= 0) htsn_sonar_set_angle(deg);
+            if (tilt >= 0) htsn_sonar_set_tilt(tilt);
+            snprintf(ack, sizeof(ack),
+                     "{\"id\":\"%s\",\"ok\":true,\"deg\":%d,\"tilt\":%d}",
+                     g_device_id, deg, tilt);
+        }
         char topic[40];
         snprintf(topic, sizeof(topic), "tsn/ack/%s", g_device_id);
         htsn_mqtt_publish(g_mqtt, topic, ack);

@@ -51,6 +51,7 @@ static bool g_sweep_ok = false;
 
 static volatile bool g_trigger = false;
 static volatile bool g_sweeping = false;
+static volatile bool g_test = false;
 static volatile int  g_cur_angle = -1;
 static volatile int  g_tilt = -1;
 
@@ -128,6 +129,29 @@ static void publish_sweep(void) {
     free(buf);
 }
 
+/* ---------------- full-range test sweep ----------------
+ * Steps pan+tilt TOGETHER through the corners of the full range and parks
+ * home. Both motors are commanded at the same instant each step, so it doubles
+ * as a "can both motors move at once" (power-rail) check: if the 5 V supply is
+ * marginal you'll see them stagger/lag instead of moving in unison. Runs on the
+ * sonar task, so the MQTT command handler acks immediately (non-blocking). */
+static void run_test_sweep(void) {
+    /*  (pan, tilt) corners: near-low -> near-high diagonal -> far-high ->
+     *   far-low diagonal -> home. 180/0 and 0/180 are the full-travel corners. */
+    static const int pan[5]  = {0,   180, 180, 0,   90};
+    static const int tilt[5] = {0,   0,   180, 180, 90};
+    ESP_LOGI(TAG, "test sweep: 5 corner steps, both motors together");
+    for (int i = 0; i < 5; i++) {
+        pan_set_angle(pan[i]);
+        tilt_set_angle(tilt[i]);
+        g_cur_angle = pan[i];
+        g_tilt = tilt[i];
+        ESP_LOGI(TAG, "test step %d: pan=%d tilt=%d", i, pan[i], tilt[i]);
+        vTaskDelay(pdMS_TO_TICKS(1500));  /* let both servos reach the corner */
+    }
+    ESP_LOGI(TAG, "test sweep done (parked 90/90)");
+}
+
 /* ---------------- sweep task ---------------- */
 static void sonar_task(void *arg) {
     (void)arg;
@@ -168,6 +192,12 @@ static void sonar_task(void *arg) {
 
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(20));
+        if (g_test) {
+            g_test = false;
+            while (g_sweeping) vTaskDelay(pdMS_TO_TICKS(100)); /* wait out a sonar sweep */
+            run_test_sweep();
+            continue;
+        }
         if (!g_trigger) continue;
         g_trigger = false;
         if (g_sweeping) continue;
@@ -252,6 +282,8 @@ void htsn_sonar_init(const char *device_id, htsn_mqtt *mq) {
 }
 
 void htsn_sonar_trigger(void) { g_trigger = true; }
+
+void htsn_sonar_test(void) { g_test = true; }
 
 const int16_t *htsn_sonar_map(int *n) {
     if (n) *n = g_sweep_len;
