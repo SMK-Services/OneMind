@@ -6,6 +6,7 @@
 #include "esp_system.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "esp_ota_ops.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -974,6 +975,13 @@ void app_main(void) {
     ESP_ERROR_CHECK(nvs_flash_init());
     blink_led();
     btn_led_init();
+
+    /* Confirm this boot to the OTA bootloader: without this, an OTA-updated
+     * app stays in the PENDING state and the bootloader rolls it back after a
+     * few resets. Reaching this point (chip up, NVS readable) is the app
+     * declaring the image good; errors ignored for serial-flashed (already
+     * valid) apps. */
+    (void)esp_ota_mark_app_valid_cancel_rollback();
 
     char wifi_ssid[64] = {0};
     char wifi_pass[64] = {0};
