@@ -190,6 +190,12 @@ static void sonar_task(void *arg) {
     vTaskDelay(pdMS_TO_TICKS(300));
     ESP_LOGI(TAG, "servo self-test done (pan+tilt parked at 90)");
 
+    /* Automatic both-motors check on every boot: step pan+tilt together
+     * through the full-travel corners so a marginal 5 V rail (motors
+     * staggering instead of moving in unison) is visible without anyone
+     * having to send {"test":1}. */
+    run_test_sweep();
+
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(20));
         if (g_test) {
