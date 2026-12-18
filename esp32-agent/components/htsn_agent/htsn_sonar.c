@@ -40,6 +40,10 @@ static const char *TAG = "sonar";
 #define SERVO_MAX_US           2000         /* 180 deg (safe SG90 pulse) */
 #define SERVO_DUTY_RES         LEDC_TIMER_14_BIT   /* enum: select 14-bit resolution */
 #define SERVO_DUTY_MAX         (1u << 14)          /* 16384 = max duty count at 14-bit */
+/* Auto both-motors test sweep: runs at boot and then repeats on this period.
+ * It is skipped whenever the head has been manually/tracker-driven within one
+ * period, so it yields to active control (person tracking, manual commands). */
+#define AUTO_TEST_INTERVAL_MS  60000
 
 static char g_dev_id[32] = "esp32-02";
 static htsn_mqtt *g_mq = NULL;
@@ -54,6 +58,10 @@ static volatile bool g_sweeping = false;
 static volatile bool g_test = false;
 static volatile int  g_cur_angle = -1;
 static volatile int  g_tilt = -1;
+/* ms timestamp of the last manual/tracker servo command (deg/tilt). The auto
+ * test sweep yields when this is recent, so it never fights active control. */
+static volatile int64_t g_last_manual_ms = 0;
+static int64_t g_last_auto_test_ms = 0;
 
 /* ---------------- servos (SG90, 50 Hz PWM, one LEDC channel each) ----------------
  * Pan  (sides,  left/right)  -> GPIO18 / LEDC_CHANNEL_1
@@ -140,6 +148,7 @@ static void run_test_sweep(void) {
      *   far-low diagonal -> home. 180/0 and 0/180 are the full-travel corners. */
     static const int pan[5]  = {0,   180, 180, 0,   90};
     static const int tilt[5] = {0,   0,   180, 180, 90};
+    g_sweeping = true;                    /* hold the servos: no sonar sweep mid-test */
     ESP_LOGI(TAG, "test sweep: 5 corner steps, both motors together");
     for (int i = 0; i < 5; i++) {
         pan_set_angle(pan[i]);
@@ -149,6 +158,7 @@ static void run_test_sweep(void) {
         ESP_LOGI(TAG, "test step %d: pan=%d tilt=%d", i, pan[i], tilt[i]);
         vTaskDelay(pdMS_TO_TICKS(1500));  /* let both servos reach the corner */
     }
+    g_sweeping = false;
     ESP_LOGI(TAG, "test sweep done (parked 90/90)");
 }
 
@@ -193,8 +203,10 @@ static void sonar_task(void *arg) {
     /* Automatic both-motors check on every boot: step pan+tilt together
      * through the full-travel corners so a marginal 5 V rail (motors
      * staggering instead of moving in unison) is visible without anyone
-     * having to send {"test":1}. */
+     * having to send {"test":1}. It then repeats every AUTO_TEST_INTERVAL_MS
+     * (see the loop) while the head is idle. */
     run_test_sweep();
+    g_last_auto_test_ms = esp_timer_get_time() / 1000;  /* next run in one period */
 
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -202,7 +214,21 @@ static void sonar_task(void *arg) {
             g_test = false;
             while (g_sweeping) vTaskDelay(pdMS_TO_TICKS(100)); /* wait out a sonar sweep */
             run_test_sweep();
+            g_last_auto_test_ms = esp_timer_get_time() / 1000;
             continue;
+        }
+        /* Periodic auto both-motors test (runs after boot too): only when the
+         * servos are free, no motion sweep is pending, a full period has passed
+         * since the last auto test, AND since the last manual/tracker command
+         * (so it yields to active control and never fights the person tracker). */
+        if (!g_sweeping && !g_trigger) {
+            int64_t now = esp_timer_get_time() / 1000;
+            if (now - g_last_auto_test_ms >= AUTO_TEST_INTERVAL_MS &&
+                now - g_last_manual_ms >= AUTO_TEST_INTERVAL_MS) {
+                g_last_auto_test_ms = now;
+                run_test_sweep();
+                continue;
+            }
         }
         if (!g_trigger) continue;
         g_trigger = false;
@@ -305,6 +331,7 @@ void htsn_sonar_set_angle(int deg) {
     if (deg < 0) deg = 0;
     if (deg > 180) deg = 180;
     g_cur_angle = deg;
+    g_last_manual_ms = esp_timer_get_time() / 1000;  /* active control: pause auto test */
     pan_set_angle(deg);
     uint16_t us;
     deg_to_us(deg, &us);
@@ -315,6 +342,7 @@ void htsn_sonar_set_tilt(int deg) {
     if (deg < 0) deg = 0;
     if (deg > 180) deg = 180;
     g_tilt = deg;
+    g_last_manual_ms = esp_timer_get_time() / 1000;  /* active control: pause auto test */
     tilt_set_angle(deg);
     uint16_t us;
     deg_to_us(deg, &us);
