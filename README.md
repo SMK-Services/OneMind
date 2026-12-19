@@ -14,7 +14,7 @@
 A production-oriented configuration and control plane for H-TSN. The **control-plane
 core is written in pure C (C11)** and runs as a headless service on the RPi. The
 **front-end is a C terminal dashboard** (`htsn-cli`, numbered menus) that mirrors
-the original Node-RED flow (retained in `htsn-nodered/` as legacy): devices, TSN
+the device/TSN model of the original design: devices, TSN
 config, PTP/gPTP settings, monitoring, firmware OTA, camera proxy, AI assistant,
 and backend listeners. **Everything runs on the RPi 5** — it is the CNC.
 
@@ -73,7 +73,6 @@ The RPi services (all `systemd`, all enabled at boot):
 | Service | Port | Purpose |
 |---------|------|---------|
 | `htsn-cli` (terminal) | — | C terminal dashboard (the GUI) |
-| `htsn-nodered` | 1880 | Legacy Node-RED dashboard |
 | `htsn-cnc` | 4840 | OPC UA server + MQTT bridge |
 | `htsn-poller` | — | Telemetry poller (OPC UA → JSON) |
 | `mosquitto` | 1883 | MQTT broker (wireless plane) |
@@ -97,7 +96,7 @@ The RPi services (all `systemd`, all enabled at boot):
   │   └──────────────────┬──────────────────────────────┬────────────────┘           │
   │                      │ OPC UA + MQTT                │ HTTP (llm_chat)            │
   │   ┌──────────────────▼──────────────┐  ┌────────────▼───────────────┐            │
-  │   │  C11 control core (src/)        │  │ Edge AI (rpi-ai/)          │            │
+  │   │  C11 control core (src/)        │  │ Edge AI (ai-brain/)        │            │
   │   │  device, qos, vlan, timesync,   │  │ vision (YOLOv4 on CAM)     │            │
   │   │  tas, stream, ...  SQLite       │  │ policy engine (R1..R3)     │            │
   │   └──────────────────┬──────────────┘  │ LLM bridge (Ollama)        │            │
@@ -115,7 +114,7 @@ The RPi services (all `systemd`, all enabled at boot):
          │ MQTT (WiFi)   │ OPC UA + PTP (Ethernet)│
          ▼               ▼                        ▼
    ESP32 wireless     ESP32-CAM            STM32 TSN endpoint
-   (esp32-agent)     (esp32-cam)           (stm32-tsn/, Zephyr)
+   (esp32/agent)   (esp32/cam)         (stm32-tsn/, Zephyr)
    sensors, relay    MJPEG stream,         PTP slave + OPC UA client,
    WiFiVision, OTA   microSD clips,        sonar/display/servo/relay
    zero-touch        OTA                   192.168.1.20
@@ -124,13 +123,15 @@ The RPi services (all `systemd`, all enabled at boot):
 - **C core** (`src/`) — modular, dependency-injected managers connected through an
   event bus; all state persisted in **SQLite**; communicates only via **MQTT/FXMQTT**.
 - **C terminal dashboard** (`htsn-cli`) — the GUI: numbered menus for all tabs.
-  The legacy Node-RED flow (`htsn-nodered/`, 231 nodes) is kept for reference.
-- **Wired TSN CNC** (`rpi-tsn/`) — the **OPC UA server** (wired data plane), poller,
+  (The legacy Node-RED flow has been removed; the CLI dashboard is the front-end.)
+- **Wired TSN CNC** (`rpi-tsn-configurator/rpi-tsn/`) — the **OPC UA server** (wired data plane), poller,
   and **ptpd grandmaster**.
-- **Wired TSN endpoint** (`stm32-tsn/`) — Zephyr STM32: **PTP slave** + **OPC UA
+- **Wired TSN endpoint** (`rpi-tsn-configurator/stm32-tsn/`) — Zephyr STM32: **PTP slave** + **OPC UA
   client** with actuators (sonar, display, buzzer/servo).
-- **Edge AI** (`rpi-ai/`) — vision, policy engine, LLM bridge (systemd services).
-- **Firmware agents** (`esp32-agent/`, `esp32-cam/`) — ESP-IDF with zero-touch
+- **Edge AI** (`ai-brain/`) — **Piper**, the AI brain: Python (`robot-brain/`:
+  Whisper STT, Ollama LLM, Piper TTS, VLM camera) + C services (`rpi-ai/`: policy
+  engine, LLM bridge, systemd units). See [`ai-brain/README.md`](ai-brain/README.md).
+- **Firmware agents** (`esp32/agent/`, `esp32/cam/`) — ESP-IDF with zero-touch
   provisioning and OTA.
 
 > **Heterogeneous, by design.** The wired nodes do real TSN: **PTP** time-sync and
@@ -182,8 +183,8 @@ settings, backend/MQTT and cameras.
 bash run.sh --cli                                                # broker + terminal dashboard
 ```
 
-The original [Node-RED](https://nodered.org/) flow (`htsn-nodered/flow-production.json`,
-231 nodes) is retained as the legacy GUI reference.
+The original [Node-RED](https://nodered.org/) flow was removed; the `htsn-cli`
+terminal dashboard is the front-end.
 
 | Tab | Content |
 |-----|---------|
@@ -199,27 +200,26 @@ The original [Node-RED](https://nodered.org/) flow (`htsn-nodered/flow-productio
 | **Backend** | MQTT listener status, service health, log viewer |
 | **TSN Config (p2)** | advanced QoS/VLAN/TAS/stream management |
 
-The terminal menu uses the same tables/actions. The legacy Node-RED deploy script is
-still available: `htsn-nodered/deploy.sh all` (see [htsn-nodered/PORT_PLAN.md](htsn-nodered/PORT_PLAN.md)).
+The terminal menu uses the same tables/actions.
 
 ### Wired TSN endpoint + RPi CNC
 
-- **RPi CNC — `rpi-tsn/`** ([open62541](https://open62541.org/) v1.5):
+- **RPi CNC — `rpi-tsn-configurator/rpi-tsn/`** ([open62541](https://open62541.org/) v1.5):
   - `cnc_opcua` — **OPC UA server** (`opc.tcp://<ip>:4840`)
   - `tsn_opcua_link` — poller: OPC UA → JSON for Node-RED
   - `htsn_opcua_cli` — CLI for manual node read/write
   - `ptpd.conf` — PTP v2 grandmaster (domain 0, priority1 11)
-- **STM32 endpoint — `stm32-tsn/`** ([Zephyr](https://docs.zephyrproject.org/), Nucleo-F767ZI):
+- **STM32 endpoint — `rpi-tsn-configurator/stm32-tsn/`** ([Zephyr](https://docs.zephyrproject.org/), Nucleo-F767ZI):
   - **PTP slave** (`tsn/ptp.c`) — locks to the RPi grandmaster
   - **OPC UA client** — writes telemetry, monitors `cmd_*`
   - **Actuators** — sonar, OLED display, buzzer/servo (PWM)
   - Static L3: endpoint `192.168.1.20`, RPi `192.168.1.10` (no DHCP)
 
-Build/flash: `west build -b nucleo_f767zi stm32-tsn && west flash`
+Build/flash: `west build -b nucleo_f767zi rpi-tsn-configurator/stm32-tsn && west flash`
 
 ### Edge AI services
 
-Three services (`rpi-ai/`) on the RPi (one systemd unit each):
+Three services (`ai-brain/rpi-ai/`) on the RPi (one systemd unit each):
 
 | Service | Purpose |
 |---------|---------|
@@ -231,10 +231,10 @@ All AI activity is audited in the **AI Decisions** table (source, action, params
 
 ### Firmware agents
 
-- **`esp32-agent/`** — ESP-IDF agent: zero-touch provisioning, MQTT commands,
+- **`esp32/agent/`** — ESP-IDF agent: zero-touch provisioning, MQTT commands,
   sensors (BME280, light, PIR, sonar, WiFiVision), relay, OTA A/B (CRC-verified),
   software gPTP, LWT, SNTP.
-- **`esp32-cam/`** — ESP32-CAM: MJPEG stream, microSD clip recording, OTA.
+- **`esp32/cam/`** — ESP32-CAM: MJPEG stream, microSD clip recording, OTA.
 
 ---
 
@@ -245,7 +245,6 @@ Everything runs on **one RPi 5** — the CNC. No PC needed.
 | Service | Unit |
 |---------|------|
 | Terminal dashboard | `htsn-cli` (interactive) |
-| Legacy Node-RED dashboard | `htsn-nodered.service` |
 | C11 CNC core | `htsn-cnc.service` |
 | OPC UA poller | `htsn-poller.service` |
 | MQTT broker | `mosquitto.service` |
@@ -256,8 +255,8 @@ Everything runs on **one RPi 5** — the CNC. No PC needed.
 | Backup (hot DB + configs, 14 d) | `htsn-backup.timer` (daily) |
 | Stable remote address | `tailscaled.service` |
 
-Secrets in **`/etc/htsn/env`** (0600). Unit files in `rpi-ai/systemd/`.
-PREEMPT_RT kernel for tight PTP jitter: `sudo bash deploy/enable_preempt_rt.sh`.
+Secrets in **`/etc/htsn/env`** (0600). Unit files in `ai-brain/rpi-ai/systemd/`.
+PREEMPT_RT kernel for tight PTP jitter: `sudo bash rpi-tsn-configurator/deploy/enable_preempt_rt.sh`.
 
 ---
 
@@ -308,7 +307,7 @@ Wired TSN link (RPi eth0 ↔ STM32):
 - **PTP v2** (2-step, domain 0): RPi grandmaster → STM32 slave
 - **UDP 4000/4001**: htsn frame protocol (telemetry 10 Hz, commands)
 
-Node IDs: see `rpi-tsn/htsn_opcua_ids.h`.
+Node IDs: see `rpi-tsn-configurator/rpi-tsn/htsn_opcua_ids.h`.
 
 ---
 
@@ -339,26 +338,30 @@ cpack -G TGZ                # package
 ## Project layout
 
 ```
-src/                  C11 control-plane core
-  app/                entry points, terminal menu, tests
-  common/             logging, string utils, errors
-  db/                 SQLite schema + CRUD
-  device/             device model + manager
-  qos|vlan|timesync|tas|sensors/   domain services
-  stream/             802.1Qcc stream reservation
-  mqtt|fxmqtt/        MQTT + FX over MQTT
-  radio/              WMM/802.11e mapping (802.1P -> AC)
-  config_version/     config snapshots + diff/rollback
-esp32-agent/          ESP-IDF ESP32 firmware (wireless/MQTT)
-esp32-cam/            ESP-IDF ESP32-CAM (MJPEG, clips)
-stm32-tsn/            Zephyr STM32 wired TSN endpoint
-rpi-tsn/              RPi wired TSN CNC (OPC UA, poller, ptpd.conf)
-shared/               shared ESP-IDF components (prov, ota, version)
-rpi-ai/               Edge AI services (vision, policy, LLM bridge)
-htsn-nodered/         Legacy Node-RED flow (flow-production.json, deploy.sh)
-deploy/               enable_preempt_rt.sh
-docs/                 ARCHITECTURE, BUILD, EDGE
-tests/                C unit tests (113 assertions)
+rpi-tsn-configurator/ TSN configurator (RPi build + STM32 endpoint)
+  CMakeLists.txt      RPi build: htsn-cli, htsn-llm-bridge, htsn-policy, tests
+  src/                C11 control-plane core
+    app/              entry points, terminal menu, tests
+    common/           logging, string utils, errors
+    db/               SQLite schema + CRUD
+    device/           device model + manager
+    qos|vlan|timesync|tas|sensors/   domain services
+    stream/           802.1Qcc stream reservation
+    mqtt|fxmqtt/      MQTT + FX over MQTT
+    radio/            WMM/802.11e mapping (802.1P -> AC)
+    config_version/   config snapshots + diff/rollback
+  stm32-tsn/          Zephyr STM32 wired TSN endpoint
+  rpi-tsn/            RPi wired TSN CNC (OPC UA, poller, ptpd.conf)
+  launcher/ deploy/   helpers + enable_preempt_rt.sh
+  run.sh run.ps1 deploy_linux.sh
+esp32/                ESP-IDF firmware
+  agent/              ESP32 agent (wireless/MQTT, OTA)
+  cam/                ESP32-CAM (MJPEG, clips)
+  shared/             shared ESP-IDF components (prov, ota, version)
+ai-brain/
+  robot-brain/        Python AI brain (vision, commentary, camera tracking)
+  rpi-ai/             Edge AI services (policy, LLM bridge, systemd units)
+docs/                 ARCHITECTURE, BUILD, EDGE, boards
 ```
 
 ---

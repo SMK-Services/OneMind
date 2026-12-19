@@ -19,7 +19,7 @@ jobs:
           sudo apt-get install -y build-essential cmake libsqlite3-dev libmosquitto-dev python3
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S rpi-tsn-configurator -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         run: cmake --build build -- -j$(nproc)
@@ -49,7 +49,7 @@ jobs:
 
       - name: Configure
         run: |
-          cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
+          cmake -S rpi-tsn-configurator -B build-asan -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 
@@ -75,8 +75,25 @@ jobs:
       - name: Run cppcheck
         run: |
           cppcheck --enable=warning,performance,portability \
-            --std=c11 --language=c -Isrc \
+            --std=c11 --language=c -Irpi-tsn-configurator/src \
             --suppress=missingIncludeSystem \
-            src/common src/mvc src/db src/device src/domain src/config_version \
-            src/qos src/vlan src/tas src/sensors src/stream src/mqtt src/fxmqtt \
-            src/telemetry src/trace src/plugin src/app 2>&1 | tee cppcheck.log
+            rpi-tsn-configurator/src/common rpi-tsn-configurator/src/mvc rpi-tsn-configurator/src/db rpi-tsn-configurator/src/device rpi-tsn-configurator/src/domain rpi-tsn-configurator/src/config_version \
+            rpi-tsn-configurator/src/qos rpi-tsn-configurator/src/vlan rpi-tsn-configurator/src/tas rpi-tsn-configurator/src/sensors rpi-tsn-configurator/src/stream rpi-tsn-configurator/src/mqtt rpi-tsn-configurator/src/fxmqtt \
+            rpi-tsn-configurator/src/telemetry rpi-tsn-configurator/src/trace rpi-tsn-configurator/src/plugin rpi-tsn-configurator/src/app 2>&1 | tee cppcheck.log
+
+  python-brain:
+    name: Python (robot-brain)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Byte-compile / import-check
+        run: |
+          python -m pip install --upgrade pip
+          pip install paho-mqtt requests pillow
+          python -m compileall -q ai-brain/robot-brain
+          echo "robot-brain compiles"

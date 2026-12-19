@@ -7,7 +7,7 @@ set -e
 # ============================================================
 
 PROJ_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ESP_DIR="$PROJ_DIR/esp32-agent"
+ESP_DIR="$PROJ_DIR/../esp32/agent"
 # ESP-IDF: use $IDF_PATH if set, else common install locations
 if [ -z "$IDF_PATH" ]; then
     for d in "$HOME/esp/esp-idf" "$HOME/esp/eim_workspace/v5.3/esp-idf" "/opt/esp-idf"; do

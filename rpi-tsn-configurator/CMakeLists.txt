@@ -89,11 +89,11 @@ target_link_libraries(htsn-cli PRIVATE htsn-core SQLite::SQLite3 ${MOSQUITTO_LIB
 target_include_directories(htsn-cli PRIVATE ${MOSQUITTO_INCLUDE_DIRS})
 
 # ---- Edge AI services (C) ----
-add_executable(htsn-llm-bridge rpi-ai/llm_bridge.c)
+add_executable(htsn-llm-bridge ${CMAKE_CURRENT_SOURCE_DIR}/../ai-brain/rpi-ai/llm_bridge.c)
 target_link_libraries(htsn-llm-bridge PRIVATE htsn-core SQLite::SQLite3 ${MOSQUITTO_LIBRARIES} Threads::Threads)
 target_include_directories(htsn-llm-bridge PRIVATE ${MOSQUITTO_INCLUDE_DIRS} src)
 
-add_executable(htsn-policy rpi-ai/policy_engine.c)
+add_executable(htsn-policy ${CMAKE_CURRENT_SOURCE_DIR}/../ai-brain/rpi-ai/policy_engine.c)
 target_link_libraries(htsn-policy PRIVATE htsn-core SQLite::SQLite3 ${MOSQUITTO_LIBRARIES} Threads::Threads)
 target_include_directories(htsn-policy PRIVATE ${MOSQUITTO_INCLUDE_DIRS} src)
 
@@ -110,12 +110,12 @@ endif()
 
 # ---- Host unit test of the ESP32 agent's JSON parser (htsn_json.c has no
 #      ESP-IDF dependencies, so it builds and runs on the host in CI) ----
-if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/esp32-agent/components/htsn_agent/htsn_json.c")
+if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../esp32/agent/components/htsn_agent/htsn_json.c")
   add_executable(test_json_host
-    esp32-agent/test/test_json.c
-    esp32-agent/components/htsn_agent/htsn_json.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../esp32/agent/test/test_json.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../esp32/agent/components/htsn_agent/htsn_json.c
   )
-  target_include_directories(test_json_host PRIVATE esp32-agent/components/htsn_agent)
+  target_include_directories(test_json_host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../esp32/agent/components/htsn_agent)
   add_test(NAME test_json_host COMMAND test_json_host)
 endif()
 
@@ -158,16 +158,16 @@ endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/profiles")
   install(DIRECTORY profiles DESTINATION ${HTSN_INSTALL_DATADIR})
 endif()
-install(DIRECTORY docs DESTINATION ${HTSN_INSTALL_DATADIR})
-install(FILES README.md LICENSE DESTINATION ${HTSN_INSTALL_DATADIR})
+install(DIRECTORY ../docs DESTINATION ${HTSN_INSTALL_DATADIR})
+install(FILES ../README.md ../LICENSE DESTINATION ${HTSN_INSTALL_DATADIR})
 
 # CPack for simple binary packages (tar.gz on Linux; zip/sfx on Windows)
 set(CPACK_PACKAGE_NAME "htsn-configurator")
 set(CPACK_PACKAGE_VERSION "${HTSN_VERSION}")
 set(CPACK_PACKAGE_VENDOR "Dom1n1k9")
-set(CPACK_PACKAGE_CONTACT "https://github.com/Dom1n1k9/wireless-tsn-configurator")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Heterogeneous TSN Configurator (C core + Python web GUI)")
-set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+set(CPACK_PACKAGE_CONTACT "https://github.com/SMK-Services/OneMind")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "OneMind (C TSN control core + ESP32 agents + edge AI brain)")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE")
 set(CPACK_GENERATOR "TGZ")
 if(WIN32)
   set(CPACK_GENERATOR "ZIP")
