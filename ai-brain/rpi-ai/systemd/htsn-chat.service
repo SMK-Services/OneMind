@@ -1,0 +1,16 @@
+[Unit]
+Description=OneMind Piper chat bridge (Home Assistant panel, :8090)
+After=network-online.target mosquitto.service ollama.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/htsn/env
+Type=simple
+User=htsn
+WorkingDirectory=/home/htsn/OneMind
+ExecStart=/usr/bin/python3 /home/htsn/OneMind/ai-brain/rpi-ai/ha/piper_chat.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
