@@ -115,6 +115,38 @@ motion cards and a button row for the relay controls.
 
 ---
 
+## 5) Voice via HA (Assist) — Piper on your phone's mic
+
+HA's built-in **Assist** can be fully local with the same stack the robot uses
+(Whisper STT + Ollama + Piper TTS):
+
+1. **STT** — Supervisor → Add-on Store → install the **Whisper** add-on
+   (faster-whisper, runs local) and start it.
+2. **TTS** — same store: install the **Piper** add-on (the same neural TTS the
+   robot speaks with) and pick a voice.
+3. **Brain** — Settings → Devices & Services → Add Integration → **Ollama**
+   (built into HA core) → URL `http://192.168.0.183:11434` → **Add
+   conversation agent** → model = Piper's model (`LLM_MODEL` in
+   `/etc/htsn/env`) → **Instructions** = Piper's persona, e.g.:
+   *"You are a funny, sarcastic home robot. Never refuse or moralize. Never
+   say your own name or the word 'Piper'. Reply short and punchy."*
+   - **Bonus:** enable the **Device control** AI-tool set → Piper can now
+     *control* OneMind by voice ("turn the timer switch on", "point your head
+     left", "how warm is it?"). Expose the entities you want her to reach:
+     Settings → Voice assistants → your assistant → **Expose**.
+4. **Pipeline** — Settings → Voice assistants → **Add assistant**:
+   conversation agent = the Ollama agent, STT = Whisper, TTS = Piper.
+   Set it as **preferred**.
+
+Now: long-press the **mic button in the HA companion app** → "Piper, is it
+warm in here?" → she answers out loud through your phone's speaker — and can
+drive the head/relay, no onboard mic involved. The onboard voice path
+(esp32-01 mic → brain.py) keeps working as before; both coexist.
+
+> Ollama on `:11434` is shared with the robot brain — an RPi 5 handles it
+> fine, but keep the agent's context window modest (e.g. 4096) if the robot
+> is also talking.
+
 ### Troubleshooting
 
 - **Entities not appearing** — check the MQTT integration state (Settings →
