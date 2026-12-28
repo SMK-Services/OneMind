@@ -26,6 +26,7 @@ RPi edge node (user: htsn)
 | `htsn-policy` | service | Autonomous TSN rules R1–R3 (`rpi-ai/policy_engine.py`) |
 | `htsn-llm` | service | LLM bridge :8081 → Ollama → allowlisted GUI actions (`rpi-ai/llm_bridge.py`) |
 | `ollama` | service | Local LLM runtime (default model `qwen2.5:1.5b`, CPU) |
+| `htsn-wifi-fuse` | service (root) | Fuses the Pi's current WiFi + broker IP into every ESP32 on USB serial (`rpi-ai/esp_wifi_fuse.py`) |
 | `htsn-update` | service + **timer** (30 min) | `git pull` → C core rebuild → sync `rpi-ai/*.py` → restart changed services |
 | `htsn-backup` | service + **timer** (daily) | hot SQLite copies + key configs (incl. `/etc/htsn/env`, mosquitto `passwd`) → `/home/htsn/backups/`; runs as **root** so the root-owned credential files are included, result dir is chowned back to `htsn` |
 | `tailscaled` | service | stable remote address (optional but recommended) |
@@ -159,6 +160,42 @@ sudo nmcli connection add type wifi con-name htsn-<net2> ifname wlan0 \
 `netplan-wlan0-*` profile, if present, keeps the lowest priority). The connection
 files land in `/etc/NetworkManager/system-connections/` (root-only) — **do not copy
 them into the repo**; keep the PSKs out of git and out of backups.
+
+#### 7.1 Auto-fuse the WiFi into the ESP32s (USB serial)
+
+When the Pi roams to another WiFi the ESP32 boards must learn the new SSID/PSK
+and the Pi's new IP (the MQTT broker). The firmware (agent + cam) listens on
+UART0 for a small line protocol (`esp32/agent/main/serial_prov.c`):
+
+```
+-> HTSN-INFO
+<- HTSN-INFO {"id":"esp32-02","ssid":"...","mqtt":"..."}
+-> HTSN-PROV {"ssid":"...","pass":"...","mqtt":"<pi-ip>","muser":"...","mpass":"..."}
+<- HTSN-PROV OK {"id":"esp32-02","ssid":"..."}     # board reboots
+```
+
+`htsn-wifi-fuse` (`rpi-ai/esp_wifi_fuse.py`) runs as root, reads the active
+NetworkManager connection (SSID, PSK, interface IP) and probes every ESP32 on
+`/dev/ttyUSB*` / `/dev/ttyACM*` (ports held by a flasher/terminal are skipped)
+every 10 s. Boards already in sync are left alone; out-of-sync boards get
+`HTSN-PROV`. The network the Pi is on is **promoted to the front** of the
+board's multi-WiFi list, so it boots straight onto it while the previously
+fused networks stay behind as roaming fallbacks. MQTT broker credentials come
+from `/etc/htsn/env` (`HTSN_USER` / `HTSN_PASS`); the PSK is never written
+anywhere except the board's NVS. Works with `wpa_supplicant.conf` + `iwgetid`
+as a fallback on pre-NetworkManager images.
+
+```bash
+sudo cp ai-brain/rpi-ai/systemd/htsn-wifi-fuse.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now htsn-wifi-fuse
+journalctl -u htsn-wifi-fuse -f          # "fused OK - board rebooting"
+# one-shot debug pass:
+sudo python3 /home/htsn/htsn-ai/esp_wifi_fuse.py --once
+```
+
+Boards built with `-DHTSN_MQTT_OVERRIDE_HOST=...` keep that fused broker host
+(standalone test builds); rebuild without the flag to let the Pi's IP apply.
 
 ### 8. Tailscale (optional, recommended)
 

@@ -28,6 +28,7 @@
 #include "htsn_mic.h"
 #include "htsn_version.h"
 #include "htsn_ota.h"
+#include "serial_prov.h"
 
 #include "nvs.h"
 #include "sntp.h"
@@ -1063,6 +1064,11 @@ void app_main(void) {
     htsn_cfg_load(g_device_id, sizeof(g_device_id),
                   wifi_ssid, sizeof(wifi_ssid), wifi_pass, sizeof(wifi_pass),
                   mqtt_host, sizeof(mqtt_host), &mqtt_port);
+
+    /* UART0 serial provisioning (HTSN-INFO / HTSN-PROV): lets the RPi fuse
+     * the current WiFi + broker IP into the board when it changes networks.
+     * Runs before the "no WiFi" gate so a blank board can be provisioned too. */
+    serial_prov_start(g_device_id);
 
     if (!wifi_ssid[0]) {
         ESP_LOGW(TAG, "no WiFi in NVS -> entering provisioning mode");

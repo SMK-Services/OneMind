@@ -260,6 +260,7 @@ Everything runs on **one RPi 5** — no PC needed at runtime.
 | Edge AI | `htsn-ai` · `htsn-policy` · `htsn-llm` | 8081 (llm) |
 | LLM runtime | `ollama.service` | 11434 |
 | OTA firmware server | `fw-serve` | 8082 |
+| ESP32 WiFi/broker auto-fuse over USB serial | `htsn-wifi-fuse` | — |
 | Auto-update (git pull → rebuild → restart) | `htsn-update.timer` | — |
 | Backup (hot DB + configs, 14 d) | `htsn-backup.timer` | — |
 | Stable remote address | `tailscaled.service` | — |

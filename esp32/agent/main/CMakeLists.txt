@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c"
+    SRCS "main.c" "serial_prov.c"
     INCLUDE_DIRS "."
     REQUIRES htsn_agent htsn_prov htsn_version htsn_ota nvs_flash esp_wifi esp_netif esp_event driver lwip mdns
 )

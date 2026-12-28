@@ -29,6 +29,11 @@ int  htsn_cfg_net_count(void);
 bool htsn_cfg_net_get(int idx, char *ssid, size_t ssid_sz, char *pass, size_t pass_sz);
 /* Add (or replace, by SSID) a network. Returns true if it was not already present. */
 bool htsn_cfg_net_add(const char *ssid, const char *pass);
+/* Add/replace a network AND move it to the front of the list (highest
+ * priority = tried first at boot). Used by the serial/RPi auto-fuse so the
+ * network the Pi is currently on wins immediately while older networks stay
+ * behind as roaming fallbacks. Returns true if the entry was new. */
+bool htsn_cfg_net_promote(const char *ssid, const char *pass);
 void htsn_cfg_net_remove(const char *ssid);
 void htsn_cfg_net_clear(void);
 

@@ -18,6 +18,10 @@ little OLED face with buttons.
     drives the pan (D18) / tilt (D19) camera head on esp32-02 via
     `tsn/cmd/esp32-02/servo {"deg":..,"tilt":..}`; parks home when empty.
   - `esp_keeper.py` — releases DTR/RTS on the CH340 boards (skips the FTDI camera).
+- **`rpi-ai/esp_wifi_fuse.py`** — `htsn-wifi-fuse` service (root): reads the Pi's
+  current WiFi + IP and fuses them into every ESP32 on USB serial via the UART0
+  `HTSN-INFO` / `HTSN-PROV` protocol, so boards follow the Pi when it changes
+  network (see `docs/EDGE.md` §7.1).
 - **`rpi-ai/`** — C edge-AI services (policy engine, LLM bridge) + systemd units.
 - **`../esp32/cam/`** — ESP32-CAM firmware serving `/stream` (MJPEG) and `/jpg` — the
   assistant's eyes. Uses `../esp32/shared/` for WiFi provisioning.

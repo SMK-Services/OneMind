@@ -1,0 +1,17 @@
+[Unit]
+Description=HTSN ESP32 WiFi/broker auto-fuse over USB serial
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# root: reads the WiFi PSK from NetworkManager and opens /dev/ttyUSB*
+User=root
+Type=simple
+WorkingDirectory=/home/htsn/htsn-ai
+ExecStart=/usr/bin/python3 /home/htsn/htsn-ai/esp_wifi_fuse.py
+Restart=always
+RestartSec=5
+EnvironmentFile=-/etc/htsn/env
+
+[Install]
+WantedBy=multi-user.target

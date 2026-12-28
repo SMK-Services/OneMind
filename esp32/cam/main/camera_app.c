@@ -25,6 +25,7 @@
 #include "nvs.h"
 #include "mqtt_client.h"
 #include "driver/gpio.h"
+#include "driver/uart.h"
 #include "esp_camera.h"
 #include "htsn_prov.h"
 #include "htsn_version.h"
@@ -131,6 +132,102 @@ static bool cam_prov_load_id(char *out, size_t sz) {
     nvs_str_get("device_id", out, sz);
     if (!out[0]) snprintf(out, sz, "esp32-cam-01");
     return out[0] != '\0';
+}
+
+/* ---- UART0 serial provisioning (same protocol as esp32-agent) ----
+ *   -> HTSN-INFO
+ *   <- HTSN-INFO {"id":"esp32-cam-01","ssid":"...","mqtt":"..."}
+ *   -> HTSN-PROV {"ssid":"...","pass":"...","mqtt":"<pi-ip>"[,"muser","mpass"]}
+ *   <- HTSN-PROV OK {"id":...,"ssid":...}   then reboot
+ * Lets the Raspberry Pi fuse the current WiFi + broker IP over USB serial. */
+static bool cam_json_str(const char *js, const char *key, char *out, size_t sz) {
+    char pat[40];
+    snprintf(pat, sizeof(pat), "\"%s\":\"", key);
+    const char *p = strstr(js, pat);
+    if (!p) return false;
+    p += strlen(pat);
+    const char *e = strchr(p, '"');
+    if (!e) return false;
+    size_t n = (size_t)(e - p);
+    if (n >= sz) n = sz - 1;
+    memcpy(out, p, n);
+    out[n] = '\0';
+    return true;
+}
+
+static void cam_serial_handle(const char *line) {
+    if (strncmp(line, "HTSN-INFO", 9) == 0) {
+        char ssid[64] = {0}, mqtt[64] = {0};
+        nvs_str_get("wifi_ssid", ssid, sizeof(ssid));
+        nvs_str_get("mqtt_host", mqtt, sizeof(mqtt));
+        char out[256];
+        snprintf(out, sizeof(out),
+                 "HTSN-INFO {\"id\":\"%s\",\"ssid\":\"%s\",\"mqtt\":\"%s\"}\n",
+                 g_device_id, ssid, mqtt);
+        uart_write_bytes(UART_NUM_0, out, strlen(out));
+        return;
+    }
+    if (strncmp(line, "HTSN-PROV", 9) == 0) {
+        const char *js = strchr(line, '{');
+        char ssid[64] = {0}, pass[64] = {0}, mqtt[64] = {0};
+        char muser[64] = {0}, mpass[64] = {0};
+        if (!js || !cam_json_str(js, "ssid", ssid, sizeof(ssid))) {
+            const char *e = "HTSN-PROV ERR missing-ssid\n";
+            uart_write_bytes(UART_NUM_0, e, strlen(e));
+            return;
+        }
+        cam_json_str(js, "pass", pass, sizeof(pass));
+        if (cam_json_str(js, "mqtt", mqtt, sizeof(mqtt)) && mqtt[0])
+            nvs_str_set("mqtt_host", mqtt);
+        if (cam_json_str(js, "muser", muser, sizeof(muser)))
+            nvs_str_set("muser", muser);
+        if (cam_json_str(js, "mpass", mpass, sizeof(mpass)))
+            nvs_str_set("mpass", mpass);
+        nvs_str_set("wifi_ssid", ssid);
+        nvs_str_set("wifi_pass", pass);
+        ESP_LOGI(TAG, "serial prov: ssid='%s' mqtt='%s' -> reboot", ssid, mqtt);
+        char out[160];
+        snprintf(out, sizeof(out),
+                 "HTSN-PROV OK {\"id\":\"%s\",\"ssid\":\"%s\"}\n", g_device_id, ssid);
+        uart_write_bytes(UART_NUM_0, out, strlen(out));
+        vTaskDelay(pdMS_TO_TICKS(300));
+        esp_restart();
+        return;
+    }
+}
+
+static void cam_serial_task(void *arg) {
+    (void)arg;
+    uart_config_t uc = {
+        .baud_rate  = 115200,
+        .data_bits  = UART_DATA_8_BITS,
+        .parity     = UART_PARITY_DISABLE,
+        .stop_bits  = UART_STOP_BITS_1,
+        .flow_ctrl  = UART_HW_FLOWCTRL_DISABLE,
+        .source_clk = UART_SCLK_DEFAULT,
+    };
+    if (uart_driver_install(UART_NUM_0, 2048, 0, 0, NULL, 0) != ESP_OK) {
+        ESP_LOGW(TAG, "serial prov: uart driver install failed");
+        vTaskDelete(NULL);
+        return;
+    }
+    uart_param_config(UART_NUM_0, &uc);
+    char line[320];
+    int len = 0;
+    for (;;) {
+        uint8_t c;
+        int n = uart_read_bytes(UART_NUM_0, &c, 1, pdMS_TO_TICKS(400));
+        if (n <= 0) { len = 0; continue; }
+        if (c == '\r') continue;
+        if (c == '\n') {
+            line[len] = '\0';
+            if (len > 0) cam_serial_handle(line);
+            len = 0;
+            continue;
+        }
+        if (len < (int)sizeof(line) - 1) line[len++] = (char)c;
+        else len = 0;
+    }
 }
 
 /* ---------------- camera init ---------------- */
@@ -763,6 +860,7 @@ void app_main(void) {
     if (g_device_id[0] == '\0') snprintf(g_device_id, sizeof(g_device_id), "esp32-cam-01");
 
     htsn_prov_init("HTSN CAM Setup", "htsn-broker.local", cam_prov_save, cam_prov_load_id);
+    xTaskCreate(cam_serial_task, "cam_sprov", 4096, NULL, 4, NULL);
 
     if (!wifi_ssid[0]) {
         htsn_prov_start();

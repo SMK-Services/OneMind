@@ -42,7 +42,7 @@ if [ "$CHANGED" = "1" ]; then
     else
         say "build: FAILED - services keep the old binary (see $LOG)"
     fi
-    for f in vision_service.py policy_engine.py llm_bridge.py update.sh backup.sh; do
+    for f in vision_service.py policy_engine.py llm_bridge.py update.sh backup.sh esp_wifi_fuse.py; do
         [ -f "$REPO/rpi-ai/$f" ] && cp -f "$REPO/rpi-ai/$f" "$AI/$f"
     done
     say "synced rpi-ai/*.py -> $AI"
@@ -50,6 +50,10 @@ if [ "$CHANGED" = "1" ]; then
     for svc in htsn-cli htsn-webgui htsn-ai htsn-policy htsn-llm; do
         sudo systemctl restart "$svc" || FAIL=1
     done
+    # optional unit: only restart when it has been installed on this Pi
+    if sudo systemctl cat htsn-wifi-fuse >/dev/null 2>&1; then
+        sudo systemctl restart htsn-wifi-fuse || FAIL=1
+    fi
     [ "$FAIL" = "0" ] && say "services restarted" || say "ERROR: some service restarts failed"
 else
     say "no changes - nothing to do"

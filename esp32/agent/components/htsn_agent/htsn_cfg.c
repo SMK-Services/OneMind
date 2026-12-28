@@ -210,6 +210,43 @@ bool htsn_cfg_net_get(int idx, char *ssid, size_t ssid_sz, char *pass, size_t pa
     return e->ssid[0] != '\0';
 }
 
+bool htsn_cfg_net_promote(const char *ssid, const char *pass) {
+    if (!ssid || !ssid[0]) return false;
+    if (pass) htsn_nvs_set_str(KEY_WIFI_PASS, pass);
+    htsn_nvs_set_str(KEY_WIFI_SSID, ssid);   /* keep legacy "active" key in sync */
+    uint8_t blob[HTSN_NET_MAX * sizeof(net_entry_t)] = {0};
+    int cnt = htsn_cfg_net_count();
+    net_load_blob(blob, sizeof(blob));
+    net_entry_t *list = (net_entry_t *)blob;
+    int found = -1;
+    for (int i = 0; i < cnt && i < HTSN_NET_MAX; i++)
+        if (strcmp(list[i].ssid, ssid) == 0) { found = i; break; }
+    net_entry_t tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    htsn_strlcpy(tmp.ssid, ssid, sizeof(tmp.ssid));
+    htsn_strlcpy(tmp.pass, pass ? pass : "", sizeof(tmp.pass));
+    bool is_new = found < 0;
+    if (found == 0) {
+        list[0] = tmp;
+        net_save_blob(blob, cnt);
+        return false;
+    }
+    if (found < 0 && cnt >= HTSN_NET_MAX) {
+        /* full: drop the oldest (tail) so the new location still fits */
+        cnt = HTSN_NET_MAX - 1;
+    } else if (cnt >= HTSN_NET_MAX) {
+        cnt = HTSN_NET_MAX;
+    }
+    if (cnt > 0) {
+        int shift = found > 0 ? found : cnt;
+        memmove(&list[1], &list[0], (size_t)shift * sizeof(net_entry_t));
+    }
+    list[0] = tmp;
+    int n = (found > 0) ? cnt : (found < 0 && cnt < HTSN_NET_MAX ? cnt + 1 : cnt);
+    net_save_blob(blob, n);
+    return is_new;
+}
+
 bool htsn_cfg_net_add(const char *ssid, const char *pass) {
     if (!ssid || !ssid[0]) return false;
     if (pass) htsn_nvs_set_str(KEY_WIFI_PASS, pass);
