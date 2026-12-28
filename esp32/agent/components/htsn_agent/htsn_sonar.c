@@ -19,8 +19,11 @@ static const char *TAG = "sonar";
 #ifndef HTSN_SONAR_TRIG_GPIO
 #define HTSN_SONAR_TRIG_GPIO GPIO_NUM_13
 #endif
+/* ECHO moved from GPIO14 to GPIO36 (input-only is fine - the HC-SR04 echo is
+ * actively driven through the 1k/2k divider, no pull-up needed) so GPIO14 can
+ * serve as M0's tach input (pull-up capable) on the motor board. */
 #ifndef HTSN_SONAR_ECHO_GPIO
-#define HTSN_SONAR_ECHO_GPIO GPIO_NUM_14
+#define HTSN_SONAR_ECHO_GPIO GPIO_NUM_36
 #endif
 #ifndef HTSN_SONAR_SERVO_GPIO
 #define HTSN_SONAR_SERVO_GPIO GPIO_NUM_18

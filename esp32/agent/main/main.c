@@ -4,6 +4,7 @@
 #include "esp_netif.h"
 #include "esp_event.h"
 #include "esp_system.h"
+#include "esp_mac.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_ota_ops.h"
@@ -22,6 +23,7 @@
 #include "htsn_sensor.h"
 #include "htsn_display.h"
 #include "htsn_sonar.h"
+#include "htsn_motor.h"
 #include "htsn_audio.h"
 #include "htsn_mic.h"
 #include "htsn_version.h"
@@ -31,6 +33,17 @@
 #include "sntp.h"
 #include "mdns.h"
 #include <time.h>
+
+/* Base-MAC -> board-role map. A board whose base MAC matches one of these is
+ * fixed to that role regardless of what is wired to it. Leave a value empty to
+ * disable that entry (falls back to the BME280 probe). Format aa:bb:cc:dd:ee:ff.
+ * Set at build time: idf.py build -DHTSN_ESP32_02_MAC=\"aa:bb:cc:dd:ee:ff\" ... */
+#ifndef HTSN_ESP32_01_MAC
+#define HTSN_ESP32_01_MAC ""
+#endif
+#ifndef HTSN_ESP32_02_MAC
+#define HTSN_ESP32_02_MAC ""
+#endif
 
 static const char *TAG = "htsn_main";
 static char g_device_id[32] = "esp32-01";
@@ -425,6 +438,60 @@ static void on_command(const char *topic, const char *payload, void *ud) {
         snprintf(topic, sizeof(topic), "tsn/ack/%s", g_device_id);
         htsn_mqtt_publish(g_mqtt, topic, ack);
         return;
+    } else if (strcmp(cmd, "motor") == 0) {
+        /* L298N drive / LM393 tach. Payloads:
+         *   {"i":N,"dir":-1|0|1,"speed":0..100}  open-loop drive motor N
+         *   {"i":N,"rpm":R}                       closed-loop to R rpm (signed)
+         *   {"i":N,"stop":1}                      stop motor N
+         *   {"stop":1}                            stop all motors
+         * Live RPM telemetry publishes on tsn/motor/<id> every 2 s. */
+        int i = 0, dir = 0, sp = 0, rpm = 0, stop = 0;
+        int has_i = htsn_json_get_int(payload, "i", &i);
+        htsn_json_get_int(payload, "dir", &dir);
+        htsn_json_get_int(payload, "speed", &sp);
+        htsn_json_get_int(payload, "rpm", &rpm);
+        htsn_json_get_int(payload, "stop", &stop);
+        char m[48];
+        if (stop && !has_i) {
+            htsn_motor_stop_all();
+            snprintf(m, sizeof(m), "motor: all stopped");
+        } else if (has_i) {
+            if (stop) {
+                htsn_motor_stop(i);
+                snprintf(m, sizeof(m), "motor m%d stopped", i);
+            } else if (rpm != 0) {
+                htsn_motor_set_rpm(i, rpm);
+                snprintf(m, sizeof(m), "motor m%d -> %d rpm (pid)", i, rpm);
+            } else {
+                htsn_motor_set(i, dir, sp);
+                snprintf(m, sizeof(m), "motor m%d dir=%d speed=%d%%", i, dir, sp);
+            }
+        } else {
+            send_ack(false, "motor: need {i,dir,speed} | {i,rpm} | {stop:1}");
+            return;
+        }
+        send_ack(true, m);
+        return;
+    } else if (strcmp(cmd, "gpioread") == 0) {
+        /* Debug: report current levels on the motor + tach pins so a live
+         * chain can be verified without a scope. IN/EN read back the output
+         * state; SPD reads the live tach (D0) level. */
+        static const int pins[7] = {HTSN_MOTOR_M0_IN1, HTSN_MOTOR_M0_IN2,
+                                    HTSN_MOTOR_M0_EN, HTSN_MOTOR_M1_IN1,
+                                    HTSN_MOTOR_M1_IN2, HTSN_MOTOR_M1_EN,
+                                    HTSN_MOTOR_M1_SPD};
+        char ack[128];
+        int off = snprintf(ack, sizeof(ack), "{\"id\":\"%s\",\"ok\":true", g_device_id);
+        for (int k = 0; k < 7; k++)
+            off += snprintf(ack + off, sizeof(ack) - (size_t)off,
+                            ",\"p%d\":%d%s", pins[k],
+                            (int)gpio_get_level((gpio_num_t)pins[k]),
+                            k == 6 ? "" : "");
+        off += snprintf(ack + off, sizeof(ack) - (size_t)off, "}");
+        char topic[48];
+        snprintf(topic, sizeof(topic), "tsn/ack/%s", g_device_id);
+        htsn_mqtt_publish(g_mqtt, topic, ack);
+        return;
     } else if (strcmp(cmd, "tone") == 0) {
         /* speaker self-test: {"hz":880,"ms":400} -> play a tone on esp32-01 */
         int hz = 880, ms = 400;
@@ -716,52 +783,47 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
             }
             htsn_ptp_setup(g_device_id, g_mqtt);
             htsn_ptp_start();
-            htsn_sensor_init(g_device_id, g_mqtt);
-            /* esp32-02 is the actor/relay board: it owns the panning sonar
-             * (HC-SR04 on a DC motor) which triggers on motion from esp32-01,
-             * plus optionally an SSD1306 OLED + 4 buttons (see htsn_display). */
-            if (!g_has_sensors) {
-                htsn_sonar_init(g_device_id, g_mqtt);
-                htsn_sensor_actor_set_pin();
-                /* startup test click: pulse the relay module trigger (mode 7)
-                 * ~0.3 s after boot so the actor is audibly confirmed. */
-                htsn_sensor_actor_set(7);
-            }
-            /* OLED (SSD1306/SH1106 I2C) + K1..K4 buttons: available on BOTH
-             * boards. On the sensor board (esp32-01) the OLED shares the I2C
-             * bus (SDA21/SCL22) with the BME280; on the actor board (esp32-02)
-             * it's a dedicated bus. Safe to init always: if no panel answers
-             * the display part stays blank and the buttons read their pull-up. */
+            /* Board role split. esp32-01 = sensor board (BME280/PIR/LED/ADC/
+             * buzzer, actor relay, WiFiVision, OLED, buttons, I2S audio+mic).
+             * esp32-02 = motor/actor board: 4 L298N DC motors + encoders,
+             * pan/tilt servo, and the panning sonar. NO OLED, buttons, or relay. */
             if (g_has_sensors) {
-                /* sensor board (esp32-01): K1..K4 on GPIO16/17/18/19 (16/18 are
-                 * the sonar servo pins, but the sonar is esp32-02-only). */
+                htsn_sensor_init(g_device_id, g_mqtt);
                 htsn_display_set_btn_pins(16, 17, 18, 19);
                 htsn_audio_init();   /* MAX98357A I2S speaker (esp32-01) */
                 htsn_mic_init();     /* INMP441 I2S mic (esp32-01) */
+                htsn_display_init(g_device_id, g_mqtt);
+                htsn_display_set_btn_cb(display_btn_action, NULL);
+                htsn_display_set_hud(true);   /* 4-corner sensor HUD */
+                htsn_display_status(g_device_id, "online");
             } else {
-                /* actor board (esp32-02): keep clear of the sonar (16/18). */
-                htsn_display_set_btn_pins(32, 4, 34, 35);
+                htsn_sonar_init(g_device_id, g_mqtt);
+                htsn_motor_init(g_device_id, g_mqtt);
             }
-            htsn_display_init(g_device_id, g_mqtt);
-            htsn_display_set_btn_cb(display_btn_action, NULL);
-            htsn_display_set_hud(true);   /* 4-corner sensor HUD */
-            htsn_display_status(g_device_id, "online");
             ESP_LOGI(TAG, "agent %s broker %s:%d", g_device_id, mqtt_host, ctx->port);
         }
     }
 }
 
+/* Onboard status LED pin. On the motor board (esp32-02) GPIO2 is the 4th
+ * motor's EN pin (second L298N), so the LED is disabled there via
+ * -DHTSN_LED_GPIO=-1 (set automatically by main/CMakeLists.txt). */
+#ifndef HTSN_LED_GPIO
+#define HTSN_LED_GPIO GPIO_NUM_2
+#endif
+
 /* Blink onboard LED 3x at startup so a reboot/flash is visibly confirmed. */
 static void set_led(int on) {
+    if (HTSN_LED_GPIO < 0) return;
     static bool cfg = false;
     if (!cfg) {
         gpio_config_t io = {0};
-        io.pin_bit_mask = (1ULL << GPIO_NUM_2);
+        io.pin_bit_mask = (1ULL << HTSN_LED_GPIO);
         io.mode = GPIO_MODE_OUTPUT;
         gpio_config(&io);
         cfg = true;
     }
-    gpio_set_level(GPIO_NUM_2, on ? 1 : 0);
+    gpio_set_level(HTSN_LED_GPIO, on ? 1 : 0);
 }
 
 static void blink_led(void) {
@@ -882,7 +944,8 @@ static void btn_led_init(void) {
     io.pull_up_en = GPIO_PULLUP_ENABLE;
     gpio_config(&io);
     xTaskCreatePinnedToCore(btn_task, "htsn_btn", 3072, NULL, 4, NULL, 1);
-    xTaskCreatePinnedToCore(led_task, "htsn_led", 3072, NULL, 3, NULL, 1);
+    if (HTSN_LED_GPIO >= 0)
+        xTaskCreatePinnedToCore(led_task, "htsn_led", 3072, NULL, 3, NULL, 1);
 }
 
 /* Try the next saved network. Returns false when every saved network has been tried. */
@@ -1007,6 +1070,13 @@ void app_main(void) {
         htsn_prov_start();
         for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
     }
+#ifdef HTSN_MQTT_OVERRIDE_HOST
+    /* Standalone test build: broker host fused at build time. Plain IP, so no
+     * mDNS resolution of htsn-broker.local (no conflicts when several machines
+     * advertise that name). WiFi from NVS is untouched. */
+    snprintf(mqtt_host, sizeof(mqtt_host), "%s", HTSN_MQTT_OVERRIDE_HOST);
+    ESP_LOGI(TAG, "mqtt host fused at build time: %s", mqtt_host);
+#endif
     g_led_state = LED_STATE_CONN;
 
     /* Migrate the legacy single-network entry into the multihome list so previously
@@ -1053,20 +1123,41 @@ void app_main(void) {
 }
 
 static void ensure_device_id(void) {
-    /* Auto-detect role from hardware: the board that has the sensor add-on
-     * (BME280 on I2C) wired becomes esp32-01; any other board is esp32-02.
-     * This survives a physical swap of the two boards.
-     * HTSN_DEVICE_ID (build-time) still overrides if explicitly provided. */
+    /* Role is fixed by base MAC when HTSN_ESP32_0X_MAC matches; otherwise it
+     * falls back to the hardware probe (BME280 on I2C => esp32-01). This makes
+     * the identity stable even if a board is rewired, and keeps esp32-01 (sensors)
+     * and esp32-02 (motors) distinct. HTSN_DEVICE_ID (build-time) overrides all. */
 #ifdef HTSN_DEVICE_ID
     snprintf(g_device_id, sizeof(g_device_id), "%s", HTSN_DEVICE_ID);
     htsn_cfg_set_device_id(g_device_id);
     g_has_sensors = (strcmp(g_device_id, "esp32-01") == 0);
     ESP_LOGI(TAG, "device id %s (fixed)", g_device_id);
-#else
-    g_has_sensors = htsn_sensor_probe();
-    snprintf(g_device_id, sizeof(g_device_id), "%s",
-             g_has_sensors ? "esp32-01" : "esp32-02");
-    htsn_cfg_set_device_id(g_device_id);
-    ESP_LOGI(TAG, "device id %s (auto, sensors=%d)", g_device_id, (int)g_has_sensors);
+    return;
 #endif
+    uint8_t mac[6] = {0};
+    char macstr[18] = {0};
+    bool matched = false;
+    if (esp_base_mac_addr_get(mac) == ESP_OK) {
+        snprintf(macstr, sizeof(macstr), "%02x:%02x:%02x:%02x:%02x:%02x",
+                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+        if (HTSN_ESP32_02_MAC[0] && strcmp(macstr, HTSN_ESP32_02_MAC) == 0) {
+            snprintf(g_device_id, sizeof(g_device_id), "esp32-02");
+            matched = true;
+        } else if (HTSN_ESP32_01_MAC[0] && strcmp(macstr, HTSN_ESP32_01_MAC) == 0) {
+            snprintf(g_device_id, sizeof(g_device_id), "esp32-01");
+            matched = true;
+        }
+    }
+    if (!matched) {
+        g_has_sensors = htsn_sensor_probe();
+        snprintf(g_device_id, sizeof(g_device_id), "%s",
+                 g_has_sensors ? "esp32-01" : "esp32-02");
+        htsn_cfg_set_device_id(g_device_id);
+        ESP_LOGI(TAG, "device id %s (probe, sensors=%d, mac=%s)",
+                 g_device_id, (int)g_has_sensors, macstr);
+        return;
+    }
+    g_has_sensors = (strcmp(g_device_id, "esp32-01") == 0);
+    htsn_cfg_set_device_id(g_device_id);
+    ESP_LOGI(TAG, "device id %s (mac=%s)", g_device_id, macstr);
 }
